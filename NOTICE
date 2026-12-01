@@ -1,0 +1,20 @@
+Way2Quran public API: developer repository
+
+The MIT License in LICENSE covers ONLY the code in this repository: the
+JavaScript client, the examples and the scripts.
+
+It does NOT cover the audio recitations, the catalogue data (reciters,
+recitations, surahs, names, photos and other fields) or any other content
+served by the Way2Quran API or by media.way2quran.com. That content is
+governed by the Way2Quran API terms of use:
+
+  https://way2quran.com/en/api-terms
+
+In short: show the credit returned with each audio answer, linked to the
+reciter's page on way2quran.com; stream or link the audio from
+media.way2quran.com only; never copy, re-host, redistribute, sell or edit
+the audio. The terms page is the authority.
+
+openapi.json is a copy of the API's own OpenAPI document, included so you
+can generate clients and validate requests. It describes the service; it
+does not grant any rights to the content.

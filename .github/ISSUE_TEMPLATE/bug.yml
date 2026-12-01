@@ -1,0 +1,44 @@
+name: Bug report
+description: The API or an example in this repo does something wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. Please do not include personal data, cookies or keys.
+  - type: input
+    id: request
+    attributes:
+      label: Request
+      description: The full request URL (method and path), e.g. GET https://way2quran.com/api/public/v1/audio/mahmoud-khalil-al-hosary/hafs-an-asim/1
+    validations:
+      required: true
+  - type: input
+    id: status
+    attributes:
+      label: HTTP status
+      placeholder: "404"
+  - type: input
+    id: request-id
+    attributes:
+      label: requestId
+      description: From the error answer (or the X-Request-Id header). It lets us find your request.
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The answer you got (the message, or the relevant part of the JSON).
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Browser, Node or Python version, and the example or client file if it is about this repo.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Developer guide
+    url: https://way2quran.com/en/developers
+    about: Endpoints, examples, limits and the credit rules.
+  - name: API terms of use
+    url: https://way2quran.com/en/api-terms
+    about: What you may and may not do with the audio and data.

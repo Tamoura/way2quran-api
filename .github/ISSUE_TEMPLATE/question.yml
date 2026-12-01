@@ -1,0 +1,20 @@
+name: Question
+description: Ask how to use the Way2Quran public API.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the README in this repository, the [developer guide](https://way2quran.com/en/developers) and the [API terms](https://way2quran.com/en/api-terms) first.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to build, and what did you try?
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code or request (optional)
+      render: shell
