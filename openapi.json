@@ -1,0 +1,826 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Way2Quran public read API",
+    "version": "1.0.0",
+    "description": "Free, keyless, read-only API for the Way2Quran catalogue: reciters, recitations, surahs and audio links. Every response uses a `{ status, data }` envelope; errors use `{ status, message }`. Guide: https://way2quran.com/en/developers"
+  },
+  "servers": [
+    {
+      "url": "https://way2quran.com/api/public/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Public API v1"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "Public API v1"
+        ],
+        "summary": "API index: the endpoints and links to the docs",
+        "responses": {
+          "200": {
+            "description": "Index",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "version",
+                        "endpoints",
+                        "docs"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "endpoints": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "description"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "docs": {
+                          "type": "object",
+                          "required": [
+                            "openapi",
+                            "developers",
+                            "terms"
+                          ],
+                          "properties": {
+                            "openapi": {
+                              "type": "string"
+                            },
+                            "developers": {
+                              "type": "string"
+                            },
+                            "terms": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": "success",
+                  "data": {
+                    "name": "Way2Quran public read API",
+                    "version": "v1",
+                    "endpoints": [
+                      {
+                        "path": "/reciters",
+                        "description": "Released reciters"
+                      }
+                    ],
+                    "docs": {
+                      "openapi": "https://way2quran.com/api/openapi.json",
+                      "developers": "https://way2quran.com/en/developers",
+                      "terms": "https://way2quran.com/en/api-terms"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/reciters": {
+      "get": {
+        "tags": [
+          "Public API v1"
+        ],
+        "summary": "List reciters (paged, optional name search)",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of reciters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data",
+                    "pagination"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicReciter"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Pagination"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "success",
+                  "data": [
+                    {
+                      "slug": "mahmoud-khalil-al-hosary",
+                      "nameAr": "محمود خليل الحصري",
+                      "nameEn": "Mahmoud Khalil Al-Hosary",
+                      "photoUrl": "https://media.way2quran.com/imgs/hosary.webp",
+                      "countryCode": "EG",
+                      "pageUrl": "https://way2quran.com/ar/reciters/mahmoud-khalil-al-hosary"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/reciters/{slug}": {
+      "get": {
+        "tags": [
+          "Public API v1"
+        ],
+        "summary": "One reciter with its recitations and the surahs that have audio",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9'()-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reciter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicReciterDetail"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "success",
+                  "data": {
+                    "slug": "mahmoud-khalil-al-hosary",
+                    "nameAr": "محمود خليل الحصري",
+                    "nameEn": "Mahmoud Khalil Al-Hosary",
+                    "photoUrl": "https://media.way2quran.com/imgs/hosary.webp",
+                    "countryCode": "EG",
+                    "pageUrl": "https://way2quran.com/ar/reciters/mahmoud-khalil-al-hosary",
+                    "recitations": [
+                      {
+                        "slug": "hafs-an-asim",
+                        "nameAr": "حفص عن عاصم",
+                        "nameEn": "Hafs an Asim",
+                        "style": null,
+                        "surahs": [
+                          1,
+                          2,
+                          3
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/recitations": {
+      "get": {
+        "tags": [
+          "Public API v1"
+        ],
+        "summary": "Recitations (qiraat / riwayat) held by at least one listed reciter",
+        "responses": {
+          "200": {
+            "description": "Recitations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicRecitation"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": "success",
+                  "data": [
+                    {
+                      "slug": "hafs-an-asim",
+                      "nameAr": "حفص عن عاصم",
+                      "nameEn": "Hafs an Asim",
+                      "type": "riwaya"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/surahs": {
+      "get": {
+        "tags": [
+          "Public API v1"
+        ],
+        "summary": "All 114 surahs in order",
+        "responses": {
+          "200": {
+            "description": "Surahs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicSurah"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": "success",
+                  "data": [
+                    {
+                      "number": 1,
+                      "slug": "al-fatihah",
+                      "nameAr": "الفاتحة",
+                      "nameEn": "Al-Fatihah",
+                      "verseCount": 7,
+                      "page": 1
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/audio/{reciterSlug}/{recitationSlug}/{surah}": {
+      "get": {
+        "tags": [
+          "Public API v1"
+        ],
+        "summary": "Audio URL, timings URL and credit for one surah",
+        "parameters": [
+          {
+            "name": "reciterSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9'()-]+$"
+            }
+          },
+          {
+            "name": "recitationSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9'()-]+$"
+            }
+          },
+          {
+            "name": "surah",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 114
+            }
+          },
+          {
+            "name": "style",
+            "in": "query",
+            "description": "Pick one recording by its style (from /reciters/{slug}); `none` picks the recording without a style. Omit it for the first recording that has the surah.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audio link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicAudio"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "success",
+                  "data": {
+                    "url": "https://media.way2quran.com/mahmoud-khalil-al-hosary/hafs-an-asim/001.mp3",
+                    "style": null,
+                    "timingsUrl": null,
+                    "credit": {
+                      "text": "Mahmoud Khalil Al-Hosary — Way2Quran",
+                      "url": "https://way2quran.com/ar/reciters/mahmoud-khalil-al-hosary"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Error": {
+        "description": "Error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "PublicReciter": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "nameAr",
+          "nameEn",
+          "photoUrl",
+          "countryCode",
+          "pageUrl"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "countryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166-1 alpha-2"
+          },
+          "pageUrl": {
+            "type": "string",
+            "description": "The reciter's way2quran.com page"
+          }
+        }
+      },
+      "Pagination": {
+        "type": "object",
+        "properties": {
+          "currentPage": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "totalItems": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PublicReciterDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "nameAr",
+          "nameEn",
+          "photoUrl",
+          "countryCode",
+          "pageUrl",
+          "recitations"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "countryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166-1 alpha-2"
+          },
+          "pageUrl": {
+            "type": "string",
+            "description": "The reciter's way2quran.com page"
+          },
+          "recitations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "slug",
+                "nameAr",
+                "nameEn",
+                "style",
+                "surahs"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "nameAr": {
+                  "type": "string"
+                },
+                "nameEn": {
+                  "type": "string"
+                },
+                "style": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Recording style (e.g. mujawwad, murattal, hadr); null when the recording has none. One reciter can hold several recordings of the same riwaya."
+                },
+                "surahs": {
+                  "type": "array",
+                  "description": "Surah numbers with whole-surah audio",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 114
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "PublicRecitation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "nameAr",
+          "nameEn",
+          "type"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "qiraa",
+              "riwaya",
+              "tariq",
+              "jam"
+            ]
+          }
+        }
+      },
+      "PublicSurah": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "slug",
+          "nameAr",
+          "nameEn",
+          "verseCount",
+          "page"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 114
+          },
+          "slug": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "verseCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page": {
+            "type": "integer",
+            "description": "First Madinah mushaf page"
+          }
+        }
+      },
+      "PublicAudio": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "style",
+          "timingsUrl",
+          "credit"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Stream or link from media.way2quran.com"
+          },
+          "style": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Style of the recording served; null when it has none"
+          },
+          "timingsUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Per-ayah timings JSON; null until a set is audio-validated"
+          },
+          "credit": {
+            "type": "object",
+            "required": [
+              "text",
+              "url"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "fail",
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

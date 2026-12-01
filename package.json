@@ -1,0 +1,16 @@
+{
+  "name": "way2quran-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Docs, examples and a tiny JavaScript client for the Way2Quran public read API",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test clients/javascript/way2quran.test.mjs",
+    "test:live": "node --test --test-concurrency=1 clients/javascript/way2quran.live.test.mjs",
+    "sync-spec": "node scripts/sync-spec.mjs"
+  }
+}

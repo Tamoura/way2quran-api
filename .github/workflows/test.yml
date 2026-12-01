@@ -1,0 +1,24 @@
+# Unit tests only, with a mocked fetch: no network calls to the API, no secrets.
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - run: node --check examples/javascript/node-list-reciters.mjs && node --check scripts/sync-spec.mjs
+      - run: python3 -m py_compile examples/python/list_reciters.py examples/python/play_surah_url.py
+      - run: bash -n examples/curl.sh
