@@ -1,0 +1,160 @@
+<!doctype html>
+<!--
+  A minimal Way2Quran player: search a reciter, pick a recording and a surah,
+  play it and show the credit. One file, no build, no dependencies.
+  Open it straight from disk or serve it from any web server (the API allows every origin).
+  Calls: 1 for the surah list, 1 per search page, 1 per reciter, 1 per surah played.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Way2Quran API player example</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    form, .row { display: flex; gap: .5rem; flex-wrap: wrap; margin: .75rem 0; }
+    input, select, button { font: inherit; padding: .35rem .5rem; }
+    select { flex: 1 1 14rem; min-width: 0; }
+    audio { width: 100%; margin-top: .75rem; }
+    #status { min-height: 1.5em; }
+    #status.error { color: #c0392b; }
+    #credit { font-weight: 600; }
+    [lang="ar"] { font-family: "Noto Naskh Arabic", "Geeza Pro", serif; }
+  </style>
+</head>
+<body>
+  <h1>Way2Quran player</h1>
+
+  <form id="search">
+    <label for="q">Reciter</label>
+    <input id="q" name="q" placeholder="e.g. hosary or الحصري" value="hosary" required maxlength="100">
+    <button>Search</button>
+  </form>
+
+  <div class="row">
+    <select id="reciters" aria-label="Reciter" disabled></select>
+    <button id="more" type="button" hidden>More results</button>
+  </div>
+  <div class="row">
+    <select id="recordings" aria-label="Recording" disabled></select>
+    <select id="surahs" aria-label="Surah" disabled></select>
+    <button id="play" type="button" disabled>Play</button>
+  </div>
+
+  <p id="status" role="status"></p>
+  <audio id="player" controls preload="none"></audio>
+  <!-- The credit is required wherever the audio plays: text + link from the audio answer. -->
+  <p>Recitation: <a id="credit" href="https://way2quran.com" target="_blank" rel="noopener"></a></p>
+  <p><small>Audio streams from media.way2quran.com. Do not copy, re-host or redistribute it.
+    <a href="https://way2quran.com/en/api-terms">API terms</a></small></p>
+
+  <script>
+    const API = "https://way2quran.com/api/public/v1";
+    const $ = (id) => document.getElementById(id);
+    const state = { q: "", page: 0, totalPages: 0, surahNames: new Map(), reciter: null };
+
+    // Every call goes through here: success -> data envelope, anything else -> Error with status + requestId.
+    async function call(path) {
+      let res;
+      try { res = await fetch(API + path); }
+      catch { throw Object.assign(new Error("Network error"), { status: 0 }); }
+      let body = null;
+      try { body = await res.json(); } catch { /* not JSON */ }
+      if (res.ok && body && body.status === "success") return body;
+      const err = new Error(body?.message ?? `Unexpected answer (HTTP ${res.status})`);
+      err.status = res.status;
+      err.requestId = body?.requestId ?? res.headers.get("X-Request-Id");
+      err.retryAfter = res.headers.get("RateLimit-Reset");
+      throw err;
+    }
+
+    function show(msg, isError = false) {
+      $("status").textContent = msg;
+      $("status").className = isError ? "error" : "";
+    }
+    function showError(err) {
+      let msg = `Error ${err.status}: ${err.message}`;
+      if (err.status === 429) msg += ` Try again in ${err.retryAfter ?? "a few"} seconds.`;
+      if (err.requestId) msg += ` (requestId ${err.requestId})`;
+      show(msg, true);
+    }
+    function option(value, text) {
+      const o = document.createElement("option");
+      o.value = value; o.textContent = text;   // textContent: never inject API text as HTML
+      return o;
+    }
+
+    async function loadSurahNames() {
+      if (state.surahNames.size) return;
+      const { data } = await call("/surahs");
+      for (const s of data) state.surahNames.set(s.number, `${s.number}. ${s.nameEn} - ${s.nameAr}`);
+    }
+
+    // One page of search results; "More results" fetches the next page.
+    async function searchPage(page) {
+      const qs = new URLSearchParams({ q: state.q, page, pageSize: 20 });
+      const { data, pagination } = await call(`/reciters?${qs}`);
+      state.page = pagination.currentPage;
+      state.totalPages = pagination.totalPages;
+      if (page === 1) $("reciters").replaceChildren(option("", `${pagination.totalItems} reciter(s): pick one`));
+      for (const r of data) $("reciters").append(option(r.slug, `${r.nameEn} - ${r.nameAr}`));
+      $("reciters").disabled = pagination.totalItems === 0;
+      $("more").hidden = state.page >= state.totalPages;
+      show(pagination.totalItems ? "" : `No reciter matches "${state.q}".`);
+    }
+
+    $("search").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      state.q = $("q").value.trim();
+      for (const id of ["recordings", "surahs", "play"]) $(id).disabled = true;
+      show("Searching…");
+      try { await searchPage(1); } catch (err) { showError(err); }
+    });
+
+    $("more").addEventListener("click", async () => {
+      try { await searchPage(state.page + 1); } catch (err) { showError(err); }
+    });
+
+    $("reciters").addEventListener("change", async () => {
+      const slug = $("reciters").value;
+      if (!slug) return;
+      show("Loading recordings…");
+      try {
+        await loadSurahNames();
+        state.reciter = (await call(`/reciters/${encodeURIComponent(slug)}`)).data;
+        // One option per recording: recitation + style (style null = "none").
+        $("recordings").replaceChildren(...state.reciter.recitations.map((r, i) =>
+          option(i, `${r.nameEn}${r.style ? ` (${r.style})` : ""} - ${r.surahs.length} surahs`)));
+        $("recordings").disabled = state.reciter.recitations.length === 0;
+        fillSurahs();
+        show(state.reciter.recitations.length ? "" : "This reciter has no recordings yet.");
+      } catch (err) { showError(err); }
+    });
+
+    function fillSurahs() {
+      const rec = state.reciter?.recitations[$("recordings").value];
+      if (!rec) return;
+      $("surahs").replaceChildren(...rec.surahs.map((n) => option(n, state.surahNames.get(n) ?? `Surah ${n}`)));
+      $("surahs").disabled = $("play").disabled = rec.surahs.length === 0;
+    }
+    $("recordings").addEventListener("change", fillSurahs);
+
+    $("play").addEventListener("click", async () => {
+      const rec = state.reciter.recitations[$("recordings").value];
+      const surah = $("surahs").value;
+      const style = encodeURIComponent(rec.style ?? "none");
+      show("Loading audio…");
+      try {
+        const { data } = await call(
+          `/audio/${encodeURIComponent(state.reciter.slug)}/${encodeURIComponent(rec.slug)}/${surah}?style=${style}`);
+        $("player").src = data.url;            // stream from media.way2quran.com
+        $("credit").textContent = data.credit.text;
+        $("credit").href = data.credit.url;
+        show("");
+        $("player").play().catch(() => show("Press play to start."));
+      } catch (err) { showError(err); }
+    });
+  </script>
+</body>
+</html>
