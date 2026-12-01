@@ -1,0 +1,44 @@
+# Once a day: is openapi.json still the live API's spec? If not, keep ONE
+# open issue saying so (and close it once the copy is current again).
+# One request to the public API per run. GitHub-hosted, no secrets; it never
+# runs on pull requests, so no outside code gets the issues token.
+name: spec-drift
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Compare openapi.json with the live spec
+        id: drift
+        run: |
+          if node scripts/sync-spec.mjs --check; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open, update or close the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STALE: ${{ steps.drift.outputs.stale }}
+        run: |
+          title="openapi.json is out of date with the live API"
+          issue=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // \"\"")
+          if [ "$STALE" = "true" ]; then
+            body="The live spec at https://way2quran.com/api/public/v1/openapi.json differs from openapi.json here (checked $(date -u +%F)). Run \`node scripts/sync-spec.mjs\`, then update the client, examples, both READMEs and CHANGELOG.md for what changed."
+            if [ -n "$issue" ]; then gh issue edit "$issue" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+            echo "::warning::openapi.json is out of date"
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "openapi.json matches the live spec again."
+          fi
