@@ -3,7 +3,7 @@
   "info": {
     "title": "Way2Quran public read API",
     "version": "1.0.0",
-    "description": "Free, keyless, read-only API for the Way2Quran catalogue: reciters, recitations, surahs and audio links. Every response uses a `{ status, data }` envelope; errors use `{ status, message }`. Guide: https://way2quran.com/en/developers"
+    "description": "Free, read-only API (no key needed; an optional X-API-Key raises the daily limit) for the Way2Quran catalogue: reciters, recitations, surahs and audio links. Every response uses a `{ status, data }` envelope; errors use `{ status, message }`. Guide: https://way2quran.com/en/developers"
   },
   "servers": [
     {
@@ -78,7 +78,8 @@
                           "required": [
                             "openapi",
                             "developers",
-                            "terms"
+                            "terms",
+                            "examples"
                           ],
                           "properties": {
                             "openapi": {
@@ -88,6 +89,9 @@
                               "type": "string"
                             },
                             "terms": {
+                              "type": "string"
+                            },
+                            "examples": {
                               "type": "string"
                             }
                           }
@@ -120,6 +124,9 @@
           "400": {
             "$ref": "#/components/responses/Error"
           },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
           "404": {
             "$ref": "#/components/responses/Error"
           },
@@ -129,7 +136,13 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
       }
     },
     "/reciters": {
@@ -160,6 +173,7 @@
           {
             "name": "q",
             "in": "query",
+            "description": "Part of a name in Arabic or English, matched as the site search matches it: diacritics, spacing, alef forms and the article are ignored, and common Latin spelling variants match each other (o/u, i/e/y, doubled letters, al-/el-), so Husary, Hussary and El-Hosary all find Al Hosary.",
             "schema": {
               "type": "string",
               "maxLength": 100
@@ -215,6 +229,9 @@
           "400": {
             "$ref": "#/components/responses/Error"
           },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
           "404": {
             "$ref": "#/components/responses/Error"
           },
@@ -224,7 +241,13 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
       }
     },
     "/reciters/{slug}": {
@@ -238,9 +261,10 @@
             "name": "slug",
             "in": "path",
             "required": true,
+            "description": "Case-insensitive. Canonical slugs are lowercase; a slug with capitals is answered with a 301 to the lowercase URL.",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9'()-]+$"
+              "pattern": "^[A-Za-z0-9'()-]+$"
             }
           }
         ],
@@ -294,7 +318,20 @@
               }
             }
           },
+          "301": {
+            "description": "The slug had capitals: Location is the same URL in lowercase (query kept).",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
             "$ref": "#/components/responses/Error"
           },
           "404": {
@@ -306,7 +343,13 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
       }
     },
     "/recitations": {
@@ -358,6 +401,9 @@
           "400": {
             "$ref": "#/components/responses/Error"
           },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
           "404": {
             "$ref": "#/components/responses/Error"
           },
@@ -367,7 +413,13 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
       }
     },
     "/surahs": {
@@ -421,6 +473,9 @@
           "400": {
             "$ref": "#/components/responses/Error"
           },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
           "404": {
             "$ref": "#/components/responses/Error"
           },
@@ -430,7 +485,13 @@
           "503": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
       }
     },
     "/audio/{reciterSlug}/{recitationSlug}/{surah}": {
@@ -444,18 +505,20 @@
             "name": "reciterSlug",
             "in": "path",
             "required": true,
+            "description": "Case-insensitive. Canonical slugs are lowercase; a slug with capitals is answered with a 301 to the lowercase URL.",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9'()-]+$"
+              "pattern": "^[A-Za-z0-9'()-]+$"
             }
           },
           {
             "name": "recitationSlug",
             "in": "path",
             "required": true,
+            "description": "Case-insensitive. Canonical slugs are lowercase; a slug with capitals is answered with a 301 to the lowercase URL.",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9'()-]+$"
+              "pattern": "^[A-Za-z0-9'()-]+$"
             }
           },
           {
@@ -516,10 +579,115 @@
               }
             }
           },
+          "301": {
+            "description": "The slug had capitals: Location is the same URL in lowercase (query kept).",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/Error"
           },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {},
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/plays/heartbeat": {
+      "post": {
+        "tags": [
+          "Public API v1"
+        ],
+        "summary": "Report a real play (key holders only), every 30 s while playing",
+        "description": "Counts the listen in Way2Quran's listening statistics. Send it every 30 s while the audio plays, with one sessionId (a UUID) per play. At most 600 beats a minute and 1,000 live sessions per key. Never counts toward the daily request allowance.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sessionId",
+                  "reciterSlug",
+                  "recitationSlug",
+                  "surah"
+                ],
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reciterSlug": {
+                    "type": "string"
+                  },
+                  "recitationSlug": {
+                    "type": "string"
+                  },
+                  "surah": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 114
+                  },
+                  "positionSec": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "playedSec": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                }
+              },
+              "example": {
+                "sessionId": "6f1c2a9e-3b7d-4c51-9a0e-1d2b3c4d5e6f",
+                "reciterSlug": "mahmoud-khalil-al-hosary",
+                "recitationSlug": "hafs-an-asim",
+                "surah": 1,
+                "positionSec": 30,
+                "playedSec": 30
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Counted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -820,6 +988,14 @@
             "type": "string"
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Optional. A key issued by Way2Quran raises the daily allowance to the key's own limit. Send it as a header, never in the URL."
       }
     }
   }
