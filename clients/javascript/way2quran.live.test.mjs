@@ -1,10 +1,11 @@
-// Live tests against the production API. About 10 calls per run (the daily
+// Live tests against the production API. About 16 calls per run (the daily
 // allowance is 1,000 calls per IP), so run them by hand, not on every save:
 //   npm run test:live
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   allReciters,
+  createClient,
   getAudio,
   getReciter,
   listReciters,
@@ -70,4 +71,35 @@ test("a bad surah is a 400 Way2QuranError with a requestId", async () => { // 1 
 
 test("an unknown reciter is a 404", async () => {                  // 1 call
   await assert.rejects(getReciter("no-such-reciter-example"), (err) => err.status === 404);
+});
+
+test("q matches Latin spelling variants (Husary, Hussary, El-Hosary)", async () => { // 3 calls
+  for (const q of ["Husary", "Hussary", "El-Hosary"]) {
+    const { data } = await listReciters({ q, pageSize: 10 });
+    assert.ok(data.some((r) => r.slug === "mahmoud-khalil-al-hosary"), q);
+  }
+});
+
+test("a slug with capitals is redirected (301) and followed", async () => { // 2 calls
+  const reciter = await getReciter("Mahmoud-Khalil-Al-Hosary");
+  assert.equal(reciter.slug, "mahmoud-khalil-al-hosary");
+});
+
+test("a wrong API key is a 401, not a fallback to keyless use", async () => { // 1 call
+  // A search no one has made, so the answer cannot come from a cache.
+  const bad = createClient({ apiKey: "w2q_not_a_real_key" });
+  await assert.rejects(bad.listReciters({ q: `zz${Date.now()}` }), (err) => {
+    assert.equal(err.status, 401);
+    assert.equal(err.message, "Invalid API key");
+    return true;
+  });
+});
+
+test("reporting plays without a key is a 401 from the API", async () => { // 1 call
+  const res = await fetch("https://way2quran.com/api/public/v1/plays/heartbeat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(res.status, 401);
 });
