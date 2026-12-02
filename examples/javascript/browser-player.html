@@ -4,6 +4,14 @@
   play it and show the credit. One file, no build, no dependencies.
   Open it straight from disk or serve it from any web server (the API allows every origin).
   Calls: 1 for the surah list, 1 per search page, 1 per reciter, 1 per surah played.
+
+  Optional API key: type it in the "API key" field. The page then sends it in the
+  X-API-Key header and reports plays (POST /plays/heartbeat every 30 s while the
+  audio plays) with reportPlays() from the client. The key is kept in memory only.
+  Reporting imports ../../clients/javascript/way2quran.mjs, which browsers block
+  from file://, so serve the repository folder first, for example:
+    python3 -m http.server 3100     then open http://localhost:3100/examples/javascript/browser-player.html
+  Anyone can read a key that ships in a web page. If yours leaks, ask us for a new one.
 -->
 <html lang="en">
 <head>
@@ -33,6 +41,11 @@
   </form>
 
   <div class="row">
+    <label for="key">API key (optional)</label>
+    <input id="key" type="password" autocomplete="off" placeholder="only to report plays">
+  </div>
+
+  <div class="row">
     <select id="reciters" aria-label="Reciter" disabled></select>
     <button id="more" type="button" hidden>More results</button>
   </div>
@@ -52,12 +65,15 @@
   <script>
     const API = "https://way2quran.com/api/public/v1";
     const $ = (id) => document.getElementById(id);
-    const state = { q: "", page: 0, totalPages: 0, surahNames: new Map(), reciter: null };
+    const state = { q: "", page: 0, totalPages: 0, surahNames: new Map(), reciter: null, stopReporting: null };
+    const apiKey = () => $("key").value.trim();
 
     // Every call goes through here: success -> data envelope, anything else -> Error with status + requestId.
     async function call(path) {
       let res;
-      try { res = await fetch(API + path); }
+      // With a key: your key's allowance. The key goes in a header, never in the URL.
+      const headers = apiKey() ? { "X-API-Key": apiKey() } : {};
+      try { res = await fetch(API + path, { headers }); }
       catch { throw Object.assign(new Error("Network error"), { status: 0 }); }
       let body = null;
       try { body = await res.json(); } catch { /* not JSON */ }
@@ -148,13 +164,35 @@
       try {
         const { data } = await call(
           `/audio/${encodeURIComponent(state.reciter.slug)}/${encodeURIComponent(rec.slug)}/${surah}?style=${style}`);
+        state.stopReporting?.();               // stop reporting the previous surah
+        state.stopReporting = null;
         $("player").src = data.url;            // stream from media.way2quran.com
         $("credit").textContent = data.credit.text;
         $("credit").href = data.credit.url;
         show("");
+        if (apiKey()) await startReporting(rec.slug, Number(surah));
         $("player").play().catch(() => show("Press play to start."));
       } catch (err) { showError(err); }
     });
+
+    // Report plays (needs a key): one beat when playback starts, then every 30 s
+    // while it plays; nothing while paused or after the end. See reportPlays().
+    async function startReporting(recitationSlug, surah) {
+      let reportPlays;
+      try {
+        ({ reportPlays } = await import("../../clients/javascript/way2quran.mjs"));
+      } catch {
+        show("To report plays, serve this folder over http (see the comment at the top). Playing still works.", true);
+        return;
+      }
+      state.stopReporting = reportPlays($("player"), {
+        apiKey: apiKey(),
+        reciterSlug: state.reciter.slug,
+        recitationSlug,
+        surah,
+        onError: (err) => show(`Play report failed: ${err.status} ${err.message}`, true),
+      });
+    }
   </script>
 </body>
 </html>
