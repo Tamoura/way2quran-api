@@ -2,6 +2,7 @@
 // Works in browsers and in Node 18+ (anything with a global fetch).
 // Spec: https://way2quran.com/api/public/v1/openapi.json
 // Terms: https://way2quran.com/en/api-terms. Show `credit` wherever you play audio.
+// An API key is optional for reading; it is required to report plays (reportPlays).
 
 export const DEFAULT_BASE_URL = "https://way2quran.com/api/public/v1";
 
@@ -78,19 +79,39 @@ export class Way2QuranError extends Error {
 }
 
 /**
+ * @typedef {Object} PlayHeartbeat
+ * @property {string} sessionId       A new UUID for each play, kept for all its beats
+ * @property {string} reciterSlug
+ * @property {string} recitationSlug
+ * @property {number} surah           1 to 114
+ * @property {number} [positionSec]   Where playback is in the track
+ * @property {number} [playedSec]     Seconds actually played so far in this play
+ */
+
+/**
  * Create a client. Every option is optional.
- * @param {{baseUrl?: string, fetch?: typeof fetch, headers?: Record<string,string>}} [options]
+ * `apiKey` is sent in the X-API-Key header (never in the URL): your key's own
+ * daily allowance instead of the keyless 1,000 calls a day per IP. A wrong or
+ * revoked key answers 401 on every call; there is no fallback to keyless use.
+ * Redirects are followed (fetch's default), so a slug with capitals, which the
+ * API answers with a 301 to the lowercase URL, still works.
+ * @param {{baseUrl?: string, fetch?: typeof fetch, headers?: Record<string,string>, apiKey?: string}} [options]
  */
 export function createClient(options = {}) {
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   const fetchImpl = options.fetch ?? globalThis.fetch;
-  const headers = { Accept: "application/json", ...(options.headers ?? {}) };
+  const apiKey = options.apiKey || null;
+  const headers = {
+    Accept: "application/json",
+    ...(options.headers ?? {}),
+    ...(apiKey ? { "X-API-Key": apiKey } : {}),
+  };
   if (typeof fetchImpl !== "function") {
     throw new Error("No fetch available: use Node 18+ or pass options.fetch");
   }
 
-  /** @returns {Promise<any>} the full success envelope */
-  async function call(path, query = {}) {
+  /** @returns {Promise<any>} the full success envelope, or undefined for 204 */
+  async function call(path, query = {}, init = {}) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) {
       if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
@@ -100,7 +121,7 @@ export function createClient(options = {}) {
 
     let res;
     try {
-      res = await fetchImpl(url, { headers });
+      res = await fetchImpl(url, { ...init, headers: { ...headers, ...(init.headers ?? {}) } });
     } catch (err) {
       throw new Way2QuranError(`Network error: ${err?.message ?? err}`, { status: 0 });
     }
@@ -108,6 +129,7 @@ export function createClient(options = {}) {
     const resetHeader = res.headers.get("RateLimit-Reset");
     const retryAfter = resetHeader !== null && Number.isFinite(Number(resetHeader)) ? Number(resetHeader) : null;
     const headerId = res.headers.get("X-Request-Id");
+    if (res.status === 204) return undefined;
 
     let body = null;
     try {
@@ -188,7 +210,124 @@ export function createClient(options = {}) {
       const query = style === undefined ? {} : { style: style === null ? "none" : style };
       return (await call(`/audio/${seg(reciterSlug)}/${seg(recitationSlug)}/${seg(surah)}`, query)).data;
     },
+
+    /**
+     * Report one heartbeat of a real play (needs apiKey). Send one every 30 s
+     * while the audio plays; reportPlays() does it for an <audio> element.
+     * Resolves with nothing (HTTP 204). Limits per key: 600 beats a minute and
+     * 1,000 plays at the same time (429 past either).
+     * @param {PlayHeartbeat} beat
+     * @returns {Promise<void>}
+     */
+    async playHeartbeat(beat) {
+      if (!apiKey) {
+        throw new Way2QuranError("An API key (X-API-Key) is required to report plays", { status: 401 });
+      }
+      await call("/plays/heartbeat", {}, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(beat),
+        keepalive: true,
+      });
+    },
   };
+}
+
+/** How often a play is reported while it plays. */
+export const HEARTBEAT_INTERVAL_MS = 30_000;
+
+/**
+ * Report plays of an <audio> (or <video>) element to Way2Quran, so listeners in
+ * your app count on Way2Quran. Needs an API key.
+ *
+ * - One beat when playback starts or resumes, then one every 30 s while it plays.
+ * - Nothing is sent while paused, after the track ends, or after stop().
+ * - A play gets a new sessionId (crypto.randomUUID) when it starts, and again
+ *   after the track ends or the element loads a new source. Pause and resume
+ *   keep the same play; playedSec counts only the time it actually played.
+ * - Failures never throw: they go to onError. A 401 (wrong or revoked key)
+ *   stops reporting for good.
+ *
+ * Call it again (after stop()) when you play another reciter, recitation or surah.
+ *
+ * @param {EventTarget & {paused: boolean, currentTime: number}} audio
+ * @param {{apiKey: string, reciterSlug: string, recitationSlug: string, surah: number,
+ *   baseUrl?: string, fetch?: typeof fetch, onError?: (err: Way2QuranError) => void,
+ *   randomUUID?: () => string,
+ *   clock?: {now: () => number, setInterval: typeof setInterval, clearInterval: typeof clearInterval}}} options
+ *   `randomUUID` and `clock` are for tests and old runtimes; leave them out.
+ * @returns {() => void} stop: removes the listeners and ends the beats
+ */
+export function reportPlays(audio, options) {
+  const { apiKey, reciterSlug, recitationSlug, surah, onError = () => {} } = options ?? {};
+  if (!apiKey) throw new Error("reportPlays needs an apiKey: reporting plays requires an API key");
+  const client = createClient({ apiKey, baseUrl: options.baseUrl, fetch: options.fetch });
+  const clock = options.clock ?? {
+    now: () => Date.now(),
+    setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+    clearInterval: (id) => globalThis.clearInterval(id),
+  };
+  const newId = options.randomUUID ?? (() => globalThis.crypto.randomUUID());
+
+  let sessionId = null; // the current play, null until playback starts
+  let playedMs = 0;     // time played in this play, before the current stretch
+  let since = null;     // when the current stretch of playing began (null = not playing)
+  let timer = null;
+  let stopped = false;
+
+  const playedSec = () => Math.round((playedMs + (since === null ? 0 : clock.now() - since)) / 1000);
+
+  function beat() {
+    client
+      .playHeartbeat({
+        sessionId,
+        reciterSlug,
+        recitationSlug,
+        surah,
+        positionSec: Math.max(0, Math.round(Number(audio.currentTime) || 0)),
+        playedSec: playedSec(),
+      })
+      .catch((err) => {
+        if (err?.status === 401) stop();
+        onError(err);
+      });
+  }
+
+  function onPlay() {
+    if (stopped || since !== null) return; // already playing: "playing" after "play"
+    if (sessionId === null) {
+      sessionId = newId();
+      playedMs = 0;
+    }
+    since = clock.now();
+    beat();
+    timer = clock.setInterval(beat, HEARTBEAT_INTERVAL_MS);
+  }
+
+  function pause() {
+    if (timer !== null) clock.clearInterval(timer);
+    timer = null;
+    if (since !== null) playedMs += clock.now() - since;
+    since = null;
+  }
+
+  function endPlay() {
+    pause();
+    sessionId = null; // the next play is a new one
+  }
+
+  const listeners = { play: onPlay, playing: onPlay, pause, ended: endPlay, emptied: endPlay };
+  for (const [type, fn] of Object.entries(listeners)) audio.addEventListener(type, fn);
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    pause();
+    for (const [type, fn] of Object.entries(listeners)) audio.removeEventListener(type, fn);
+  }
+
+  if (!audio.paused) onPlay();
+  return stop;
 }
 
 const defaultClient = createClient({ fetch: (...args) => globalThis.fetch(...args) });

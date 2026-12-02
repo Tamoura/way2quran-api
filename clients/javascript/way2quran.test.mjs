@@ -9,7 +9,7 @@ function mockFetch(answers) {
   const fn = async (url, init) => {
     calls.push({ url, init });
     const [status, body, headers = {}] = answers.shift() ?? [500, { status: "error", message: "no more answers" }];
-    const text = typeof body === "string" ? body : JSON.stringify(body);
+    const text = status === 204 ? null : typeof body === "string" ? body : JSON.stringify(body);
     return new Response(text, { status, headers: { "content-type": "application/json", ...headers } });
   };
   fn.calls = calls;
@@ -133,4 +133,94 @@ test("baseUrl and extra headers are honoured", async () => {
   await createClient({ fetch, baseUrl: "https://example.test/v1/", headers: { "X-Extra": "1" } }).listSurahs();
   assert.equal(fetch.calls[0].url, "https://example.test/v1/surahs");
   assert.equal(fetch.calls[0].init.headers["X-Extra"], "1");
+});
+
+// ---- API keys -------------------------------------------------------------
+
+test("apiKey is sent as X-API-Key, never in the URL", async () => {
+  const fetch = mockFetch([ok([])]);
+  await createClient({ fetch, apiKey: "w2q_test_key" }).listSurahs();
+  assert.equal(fetch.calls[0].init.headers["X-API-Key"], "w2q_test_key");
+  assert.doesNotMatch(fetch.calls[0].url, /w2q_test_key/);
+});
+
+test("without apiKey no X-API-Key header is sent", async () => {
+  const fetch = mockFetch([ok([])]);
+  await createClient({ fetch }).listSurahs();
+  assert.equal("X-API-Key" in fetch.calls[0].init.headers, false);
+});
+
+test("a wrong or revoked key: 401 becomes Way2QuranError", async () => {
+  const fetch = mockFetch([[401, { status: "fail", requestId: "r-401", message: "Invalid API key" }]]);
+  await assert.rejects(createClient({ fetch, apiKey: "bad" }).listSurahs(), (err) => {
+    assert.ok(err instanceof Way2QuranError);
+    assert.equal(err.status, 401);
+    assert.equal(err.message, "Invalid API key");
+    return true;
+  });
+});
+
+// ---- Case-insensitive slugs: the client follows the 301 ----------------------
+
+test("a 301 to the lowercase slug is followed (real fetch, local server)", async () => {
+  const { createServer } = await import("node:http");
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push(req.url);
+    if (/[A-Z]/.test(req.url.split("?")[0])) {
+      const [path, qs] = req.url.split("?");
+      res.writeHead(301, { Location: path.toLowerCase() + (qs ? `?${qs}` : ""), "Cache-Control": "public, max-age=600" });
+      return res.end();
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ status: "success", data: { url: "https://media.way2quran.com/x.mp3" } }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const { port } = server.address();
+    const c = createClient({ baseUrl: `http://127.0.0.1:${port}/api/public/v1` });
+    const data = await c.getAudio("Mahmoud-Khalil-Al-Hosary", "Hafs-An-Asim", 112, { style: "mujawwad" });
+    assert.deepEqual(data, { url: "https://media.way2quran.com/x.mp3" });
+    assert.deepEqual(seen, [
+      "/api/public/v1/audio/Mahmoud-Khalil-Al-Hosary/Hafs-An-Asim/112?style=mujawwad",
+      "/api/public/v1/audio/mahmoud-khalil-al-hosary/hafs-an-asim/112?style=mujawwad",
+    ]);
+  } finally {
+    server.close();
+  }
+});
+
+// ---- Play heartbeat -------------------------------------------------------
+
+const beatBody = { sessionId: "6f1c2a9e-3b7d-4c51-9a0e-1d2b3c4d5e6f", reciterSlug: "r", recitationSlug: "hafs-an-asim", surah: 1, positionSec: 30, playedSec: 30 };
+
+test("playHeartbeat POSTs JSON with the key and resolves on 204", async () => {
+  const fetch = mockFetch([[204, ""]]);
+  const res = await createClient({ fetch, apiKey: "k" }).playHeartbeat(beatBody);
+  assert.equal(res, undefined);
+  const { url, init } = fetch.calls[0];
+  assert.equal(url, `${DEFAULT_BASE_URL}/plays/heartbeat`);
+  assert.equal(init.method, "POST");
+  assert.equal(init.headers["X-API-Key"], "k");
+  assert.equal(init.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(init.body), beatBody);
+});
+
+test("playHeartbeat without a key fails before any call", async () => {
+  const fetch = mockFetch([]);
+  await assert.rejects(createClient({ fetch }).playHeartbeat(beatBody), (err) => {
+    assert.ok(err instanceof Way2QuranError);
+    assert.equal(err.status, 401);
+    return true;
+  });
+  assert.equal(fetch.calls.length, 0);
+});
+
+test("playHeartbeat: 429 from the server becomes Way2QuranError", async () => {
+  const fetch = mockFetch([[429, { status: "fail", message: "More than 600 play heartbeats a minute for this key" }]]);
+  await assert.rejects(createClient({ fetch, apiKey: "k" }).playHeartbeat(beatBody), (err) => {
+    assert.equal(err.status, 429);
+    assert.match(err.message, /600/);
+    return true;
+  });
 });

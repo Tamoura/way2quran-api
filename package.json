@@ -9,7 +9,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test clients/javascript/way2quran.test.mjs",
+    "test": "node --test clients/javascript/way2quran.test.mjs clients/javascript/reportPlays.test.mjs",
     "test:live": "node --test --test-concurrency=1 clients/javascript/way2quran.live.test.mjs",
     "sync-spec": "node scripts/sync-spec.mjs"
   }
